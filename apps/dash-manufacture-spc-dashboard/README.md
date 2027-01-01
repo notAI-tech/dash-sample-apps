@@ -60,6 +60,8 @@ Click on buttons in `Parameter` column to visualize details of trendline on the 
 Click `Start` button, trends are updated every two seconds to simulate real-time measurements. The Sparkline on top panel and Control chart on bottom panel show Shewhart process control using mock data. Data falling outside of control limit are signals indicating 'Out of Control(OOC)', and will 
 trigger alerts instantly for a detailed checkup. 
 
+Drag the handles of the `Batch Range` slider to limit the charts, counts and OOC percentages to those batches; with a handle selected, the arrow keys move it one batch at a time. Batches that have not been measured yet appear once the live run reaches them. Control and specification limits are still the historical ones and do not change with the range.
+
 Operators may stop measurement by clicking `Stop` button, and edit specification parameters for selected process line(metrics) in Specification Tab.
 
 ## Resources and references
