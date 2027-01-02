@@ -1135,27 +1135,25 @@ def show_current_specs(n_clicks, dd_select, store_data):
 
 # ======= keep slider, number inputs and stored batch range in sync =========
 # Runs in the browser: a slow server reply could overwrite a newer entry.
-# An empty or out-of-bounds input is not a number and restores the current
-# range. A bound typed past the other one moves both to that batch.
+# Typing in one box never rewrites the other, which may already be in use, so
+# the two numbers are accepted in either order.
 app.clientside_callback(
     """
     function(slider, typedFirst, typedLast, current) {
+        const noUpdate = dash_clientside.no_update;
         const source = dash_clientside.callback_context.triggered
             .map(t => t.prop_id.split(".")[0])[0];
-        let first = Number.isInteger(typedFirst) ? typedFirst : current[0];
-        let last = Number.isInteger(typedLast) ? typedLast : current[1];
-        if (source === "batch-range-slider") {
-            [first, last] = slider;
-        } else if (source === "batch-range-first") {
-            last = Math.max(first, last);
-        } else if (source === "batch-range-last") {
-            first = Math.min(first, last);
+        if (!["batch-range-first", "batch-range-last"].includes(source)) {
+            return [slider, slider, slider[0], slider[1]];
         }
-        // Leave a box alone unless its value changes: it may be being typed in
-        const noUpdate = dash_clientside.no_update;
+        // An empty or out-of-bounds box is not a number: restore its last value
+        const restore = other => current[0] === other ? current[1] : current[0];
+        const first = Number.isInteger(typedFirst) ? typedFirst : restore(typedLast);
+        const last = Number.isInteger(typedLast) ? typedLast : restore(typedFirst);
+        const range = [Math.min(first, last), Math.max(first, last)];
         return [
-            [first, last],
-            [first, last],
+            range,
+            range,
             first === typedFirst ? noUpdate : first,
             last === typedLast ? noUpdate : last,
         ];
