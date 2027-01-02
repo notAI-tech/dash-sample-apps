@@ -388,7 +388,9 @@ def build_batch_range_panel(stopped_interval, batch_range):
                         step=1,
                         value=list(select_batches(stopped_interval, batch_range)),
                         marks=None,
-                        tooltip={"placement": "bottom", "always_visible": True},
+                        # Shown on hover only: a visible tooltip does not move along
+                        # when new batches rescale the slider
+                        tooltip={"placement": "bottom", "always_visible": False},
                     ),
                 ],
             ),
@@ -974,9 +976,13 @@ def update_interval_state(tab_switch, cur_interval, disabled, cur_stage):
     ],
 )
 def extend_batch_range(interval, cur_max, value, drag_value):
+    if drag_value is not None and drag_value != value:
+        # Mid-drag: moving the end now would make an untouched right handle look
+        # like a fixed end, so catch up on the next update
+        return dash.no_update, dash.no_update
+
     recorded = min(interval, max_length)
-    dragging = drag_value is not None and drag_value != value
-    if value[1] >= cur_max and not dragging:
+    if value[1] >= cur_max:
         # The range ends at the latest batch, so keep it there
         return recorded, [value[0], recorded]
     return recorded, dash.no_update
