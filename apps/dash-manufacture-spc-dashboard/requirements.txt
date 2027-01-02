@@ -1,4 +1,4 @@
-dash>=2.16.0
+dash>=2.18.2,<3
 dash-daq>=0.1.7
 gunicorn>=19.9.0
 numpy>=1.16.2
