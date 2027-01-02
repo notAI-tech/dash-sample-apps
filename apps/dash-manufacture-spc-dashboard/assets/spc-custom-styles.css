@@ -201,6 +201,11 @@ body {
   font-size: 1.3rem;
 }
 
+/* Own line, so a longer message never moves the slider */
+#batch-range-status {
+  flex-basis: 100%;
+}
+
 #batch-range-controls label {
   display: flex;
   align-items: center;
