@@ -1134,7 +1134,27 @@ def show_current_specs(n_clicks, dd_select, store_data):
 
 
 # ======= keep slider, number inputs and stored batch range in sync =========
-@app.callback(
+# Runs in the browser: a slow server reply could overwrite a newer entry.
+# An empty or out-of-bounds input is not a number and restores the current
+# range. A bound typed past the other one moves both to that batch.
+app.clientside_callback(
+    """
+    function(slider, typedFirst, typedLast, current) {
+        const source = dash_clientside.callback_context.triggered
+            .map(t => t.prop_id.split(".")[0])[0];
+        let [first, last] = current;
+        if (source === "batch-range-slider") {
+            [first, last] = slider;
+        } else if (source === "batch-range-first" && Number.isInteger(typedFirst)) {
+            first = typedFirst;
+            last = Math.max(first, last);
+        } else if (source === "batch-range-last" && Number.isInteger(typedLast)) {
+            last = typedLast;
+            first = Math.min(first, last);
+        }
+        return [[first, last], [first, last], first, last];
+    }
+    """,
     [
         Output("batch-range", "data"),
         Output("batch-range-slider", "value"),
@@ -1148,18 +1168,6 @@ def show_current_specs(n_clicks, dd_select, store_data):
     ],
     [State("batch-range", "data")],
 )
-def update_batch_range(slider, typed_first, typed_last, current):
-    first, last = current
-    source = dash.callback_context.triggered[0]["prop_id"].split(".")[0]
-    # An empty or out-of-bounds input arrives as None and restores the current
-    # range. A bound typed past the other one moves both to that batch.
-    if source == "batch-range-slider":
-        first, last = slider
-    elif source == "batch-range-first" and typed_first is not None:
-        first, last = typed_first, max(typed_first, last)
-    elif source == "batch-range-last" and typed_last is not None:
-        first, last = min(first, typed_last), typed_last
-    return [first, last], [first, last], first, last
 
 
 # ======= describe which batches are shown =========
