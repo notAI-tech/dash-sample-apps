@@ -179,6 +179,27 @@ body {
 /* Main Dashboard Tab
 –––––––––––––––––––––––––––––––––––––––––––––––––– */
 
+#batch-range-container {
+  border-bottom: #1E2130 solid 0.8rem;
+}
+
+#batch-range-controls {
+  padding: 1rem 2rem 2rem;
+}
+
+#batch-range-text {
+  padding: 0 25px 1rem;
+  font-size: 1.3rem;
+}
+
+#batch-range-slider .rc-slider-track {
+  background-color: #91dfd2;
+}
+
+#batch-range-slider .rc-slider-handle {
+  border-color: #91dfd2;
+}
+
 #top-section-container {
   height: 40rem;
   flex-direction: row;

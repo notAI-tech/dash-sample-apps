@@ -281,6 +281,8 @@ def generate_modal():
                         The trend is updated every other second to simulate real-time measurements. Data falling outside of six-sigma control limit are signals indicating 'Out of Control(OOC)', and will
                         trigger alerts instantly for a detailed checkup.
                         
+                        Drag the `Batch Range` handles to limit every chart and percentage to those batches. Leave the right handle at the end to keep following new batches.
+
                         Operators may stop measurement by clicking on `Stop` button, and edit specification parameters by clicking specification tab.
 
                         ###### Source Code
@@ -339,7 +341,62 @@ def generate_section_banner(title):
     return html.Div(className="section-banner", children=title)
 
 
-def build_top_panel(stopped_interval):
+def select_batches(interval, batch_range):
+    """First and last batch to show: the chosen range, within what is recorded so far.
+
+    A last batch of None means "the latest one", so the range grows with live data.
+    """
+    recorded = min(interval, max_length)
+    first, last = batch_range
+    last = recorded if last is None else min(last, recorded)
+    return min(first, last), last
+
+
+def batch_values(col, first, last):
+    # Batches are numbered from 1, without gaps
+    return state_dict[col]["data"].tolist()[max(first - 1, 0) : last]
+
+
+def ooc_fraction(values, limits):
+    if not values:
+        return 0
+    ooc_count = sum(
+        value >= limits["ucl"] or value <= limits["lcl"] for value in values
+    )
+    return ooc_count / len(values)
+
+
+def chart_revision(col, batch_range):
+    # Keep the user's zoom on live updates, but reset it when the range changes
+    return "{}-{}-{}".format(col, *batch_range)
+
+
+def build_batch_range_panel(stopped_interval, batch_range):
+    recorded = min(stopped_interval, max_length)
+    return html.Div(
+        id="batch-range-container",
+        children=[
+            generate_section_banner("Batch Range"),
+            html.Div(
+                id="batch-range-controls",
+                children=[
+                    html.Div(id="batch-range-text"),
+                    dcc.RangeSlider(
+                        id="batch-range-slider",
+                        min=1,
+                        max=recorded,
+                        step=1,
+                        value=list(select_batches(stopped_interval, batch_range)),
+                        marks=None,
+                        tooltip={"placement": "bottom", "always_visible": True},
+                    ),
+                ],
+            ),
+        ],
+    )
+
+
+def build_top_panel(stopped_interval, batch_range):
     return html.Div(
         id="top-section-container",
         className="row",
@@ -357,13 +414,27 @@ def build_top_panel(stopped_interval):
                             html.Div(
                                 id="metric-rows",
                                 children=[
-                                    generate_metric_row_helper(stopped_interval, 1),
-                                    generate_metric_row_helper(stopped_interval, 2),
-                                    generate_metric_row_helper(stopped_interval, 3),
-                                    generate_metric_row_helper(stopped_interval, 4),
-                                    generate_metric_row_helper(stopped_interval, 5),
-                                    generate_metric_row_helper(stopped_interval, 6),
-                                    generate_metric_row_helper(stopped_interval, 7),
+                                    generate_metric_row_helper(
+                                        stopped_interval, batch_range, 1
+                                    ),
+                                    generate_metric_row_helper(
+                                        stopped_interval, batch_range, 2
+                                    ),
+                                    generate_metric_row_helper(
+                                        stopped_interval, batch_range, 3
+                                    ),
+                                    generate_metric_row_helper(
+                                        stopped_interval, batch_range, 4
+                                    ),
+                                    generate_metric_row_helper(
+                                        stopped_interval, batch_range, 5
+                                    ),
+                                    generate_metric_row_helper(
+                                        stopped_interval, batch_range, 6
+                                    ),
+                                    generate_metric_row_helper(
+                                        stopped_interval, batch_range, 7
+                                    ),
                                 ],
                             ),
                         ],
@@ -423,7 +494,7 @@ def generate_metric_list_header():
     )
 
 
-def generate_metric_row_helper(stopped_interval, index):
+def generate_metric_row_helper(stopped_interval, batch_range, index):
     item = params[index]
 
     div_id = item + suffix_row
@@ -459,39 +530,7 @@ def generate_metric_row_helper(stopped_interval, index):
                     "editable": False,
                     "displayModeBar": False,
                 },
-                figure=go.Figure(
-                    {
-                        "data": [
-                            {
-                                "x": state_dict["Batch"]["data"].tolist()[
-                                    :stopped_interval
-                                ],
-                                "y": state_dict[item]["data"][:stopped_interval],
-                                "mode": "lines+markers",
-                                "name": item,
-                                "line": {"color": "#f4d44d"},
-                            }
-                        ],
-                        "layout": {
-                            "uirevision": True,
-                            "margin": dict(l=0, r=0, t=4, b=4, pad=0),
-                            "xaxis": dict(
-                                showline=False,
-                                showgrid=False,
-                                zeroline=False,
-                                showticklabels=False,
-                            ),
-                            "yaxis": dict(
-                                showline=False,
-                                showgrid=False,
-                                zeroline=False,
-                                showticklabels=False,
-                            ),
-                            "paper_bgcolor": "rgba(0,0,0,0)",
-                            "plot_bgcolor": "rgba(0,0,0,0)",
-                        },
-                    }
-                ),
+                figure=generate_sparkline(stopped_interval, batch_range, item),
             ),
         },
         {"id": ooc_percentage_id, "children": "0.00%"},
@@ -518,6 +557,32 @@ def generate_metric_row_helper(stopped_interval, index):
             ),
         },
     )
+
+
+def generate_sparkline(interval, batch_range, col):
+    first, last = select_batches(interval, batch_range)
+    hidden_axis = dict(
+        showline=False, showgrid=False, zeroline=False, showticklabels=False
+    )
+    return {
+        "data": [
+            {
+                "x": batch_values("Batch", first, last),
+                "y": batch_values(col, first, last),
+                "mode": "lines+markers",
+                "name": col,
+                "line": {"color": "#f4d44d"},
+            }
+        ],
+        "layout": {
+            "uirevision": chart_revision(col, batch_range),
+            "margin": dict(l=0, r=0, t=4, b=4, pad=0),
+            "xaxis": hidden_axis,
+            "yaxis": hidden_axis,
+            "paper_bgcolor": "rgba(0,0,0,0)",
+            "plot_bgcolor": "rgba(0,0,0,0)",
+        },
+    }
 
 
 def generate_metric_row(id, style, col1, col2, col3, col4, col5, col6):
@@ -605,24 +670,16 @@ def build_chart_panel():
     )
 
 
-def generate_graph(interval, specs_dict, col):
-    stats = state_dict[col]
-    col_data = stats["data"]
-    mean = stats["mean"]
+def generate_graph(interval, batch_range, specs_dict, col):
+    mean = state_dict[col]["mean"]
     ucl = specs_dict[col]["ucl"]
     lcl = specs_dict[col]["lcl"]
     usl = specs_dict[col]["usl"]
     lsl = specs_dict[col]["lsl"]
 
-    x_array = state_dict["Batch"]["data"].tolist()
-    y_array = col_data.tolist()
-
-    total_count = 0
-
-    if interval > max_length:
-        total_count = max_length - 1
-    elif interval > 0:
-        total_count = interval
+    first, last = select_batches(interval, batch_range)
+    x_array = batch_values("Batch", first, last)
+    y_array = batch_values(col, first, last)
 
     ooc_trace = {
         "x": [],
@@ -632,14 +689,14 @@ def generate_graph(interval, specs_dict, col):
         "marker": dict(color="rgba(210, 77, 87, 0.7)", symbol="square", size=11),
     }
 
-    for index, data in enumerate(y_array[:total_count]):
+    for batch, data in zip(x_array, y_array):
         if data >= ucl or data <= lcl:
-            ooc_trace["x"].append(index + 1)
+            ooc_trace["x"].append(batch)
             ooc_trace["y"].append(data)
 
     histo_trace = {
-        "x": x_array[:total_count],
-        "y": y_array[:total_count],
+        "x": x_array,
+        "y": y_array,
         "type": "histogram",
         "orientation": "h",
         "name": "Distribution",
@@ -651,8 +708,8 @@ def generate_graph(interval, specs_dict, col):
     fig = {
         "data": [
             {
-                "x": x_array[:total_count],
-                "y": y_array[:total_count],
+                "x": x_array,
+                "y": y_array,
                 "mode": "lines+markers",
                 "name": col,
                 "line": {"color": "#f4d44d"},
@@ -662,12 +719,10 @@ def generate_graph(interval, specs_dict, col):
         ]
     }
 
-    len_figure = len(fig["data"][0]["x"])
-
     fig["layout"] = dict(
         margin=dict(t=40),
         hovermode="closest",
-        uirevision=col,
+        uirevision=chart_revision(col, batch_range),
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
         legend={"font": {"color": "darkgray"}, "orientation": "h", "x": 0, "y": 1.1},
@@ -741,9 +796,9 @@ def generate_graph(interval, specs_dict, col):
                 "type": "line",
                 "xref": "x",
                 "yref": "y",
-                "x0": 1,
+                "x0": first,
                 "y0": usl,
-                "x1": len_figure + 1,
+                "x1": last + 1,
                 "y1": usl,
                 "line": {"color": "#91dfd2", "width": 1, "dash": "dot"},
             },
@@ -751,9 +806,9 @@ def generate_graph(interval, specs_dict, col):
                 "type": "line",
                 "xref": "x",
                 "yref": "y",
-                "x0": 1,
+                "x0": first,
                 "y0": lsl,
-                "x1": len_figure + 1,
+                "x1": last + 1,
                 "y1": lsl,
                 "line": {"color": "#91dfd2", "width": 1, "dash": "dot"},
             },
@@ -761,9 +816,9 @@ def generate_graph(interval, specs_dict, col):
                 "type": "line",
                 "xref": "x",
                 "yref": "y",
-                "x0": 1,
+                "x0": first,
                 "y0": ucl,
-                "x1": len_figure + 1,
+                "x1": last + 1,
                 "y1": ucl,
                 "line": {"color": "rgb(255,127,80)", "width": 1, "dash": "dot"},
             },
@@ -771,9 +826,9 @@ def generate_graph(interval, specs_dict, col):
                 "type": "line",
                 "xref": "x",
                 "yref": "y",
-                "x0": 1,
+                "x0": first,
                 "y0": mean,
-                "x1": len_figure + 1,
+                "x1": last + 1,
                 "y1": mean,
                 "line": {"color": "rgb(255,127,80)", "width": 2},
             },
@@ -781,9 +836,9 @@ def generate_graph(interval, specs_dict, col):
                 "type": "line",
                 "xref": "x",
                 "yref": "y",
-                "x0": 1,
+                "x0": first,
                 "y0": lcl,
-                "x1": len_figure + 1,
+                "x1": last + 1,
                 "y1": lcl,
                 "line": {"color": "rgb(255,127,80)", "width": 1, "dash": "dot"},
             },
@@ -806,56 +861,33 @@ def generate_graph(interval, specs_dict, col):
     return fig
 
 
-def update_sparkline(interval, param):
-    x_array = state_dict["Batch"]["data"].tolist()
-    y_array = state_dict[param]["data"].tolist()
-
-    if interval == 0:
-        x_new = y_new = None
-
-    else:
-        if interval >= max_length:
-            total_count = max_length
-        else:
-            total_count = interval
-        x_new = x_array[:total_count][-1]
-        y_new = y_array[:total_count][-1]
-
-    return dict(x=[[x_new]], y=[[y_new]]), [0]
-
-
-def update_count(interval, col, data):
-    if interval == 0:
+def update_count(interval, batch_range, col, data):
+    first, last = select_batches(interval, batch_range)
+    values = batch_values(col, first, last)
+    if not values:
         return "0", "0.00%", 0.00001, "#92e0d3"
 
-    if interval > 0:
+    ooc_percentage_f = ooc_fraction(values, data[col]) * 100
+    ooc_percentage_str = "%.2f" % ooc_percentage_f + "%"
 
-        if interval >= max_length:
-            total_count = max_length - 1
-        else:
-            total_count = interval - 1
+    # Set maximum ooc to 15 for better grad bar display
+    if ooc_percentage_f > 15:
+        ooc_percentage_f = 15
 
-        ooc_percentage_f = data[col]["ooc"][total_count] * 100
-        ooc_percentage_str = "%.2f" % ooc_percentage_f + "%"
+    if ooc_percentage_f == 0.0:
+        ooc_grad_val = 0.00001
+    else:
+        ooc_grad_val = float(ooc_percentage_f)
 
-        # Set maximum ooc to 15 for better grad bar display
-        if ooc_percentage_f > 15:
-            ooc_percentage_f = 15
+    # Set indicator theme according to threshold 5%
+    if 0 <= ooc_grad_val <= 5:
+        color = "#92e0d3"
+    elif 5 < ooc_grad_val < 7:
+        color = "#f4d44d"
+    else:
+        color = "#FF0000"
 
-        if ooc_percentage_f == 0.0:
-            ooc_grad_val = 0.00001
-        else:
-            ooc_grad_val = float(ooc_percentage_f)
-
-        # Set indicator theme according to threshold 5%
-        if 0 <= ooc_grad_val <= 5:
-            color = "#92e0d3"
-        elif 5 < ooc_grad_val < 7:
-            color = "#f4d44d"
-        else:
-            color = "#FF0000"
-
-    return str(total_count + 1), ooc_percentage_str, ooc_grad_val, color
+    return str(len(values)), ooc_percentage_str, ooc_grad_val, color
 
 
 app.layout = html.Div(
@@ -878,6 +910,8 @@ app.layout = html.Div(
         ),
         dcc.Store(id="value-setter-store", data=init_value_setter_store()),
         dcc.Store(id="n-interval-stage", data=50),
+        # [first, last] batch to show; a last batch of None means the latest one
+        dcc.Store(id="batch-range-store", data=[1, None]),
         generate_modal(),
     ],
 )
@@ -886,9 +920,9 @@ app.layout = html.Div(
 @app.callback(
     [Output("app-content", "children"), Output("interval-component", "n_intervals")],
     [Input("app-tabs", "value")],
-    [State("n-interval-stage", "data")],
+    [State("n-interval-stage", "data"), State("batch-range-store", "data")],
 )
-def render_tab_content(tab_switch, stopped_interval):
+def render_tab_content(tab_switch, stopped_interval, batch_range):
     if tab_switch == "tab1":
         return build_tab_1(), stopped_interval
     return (
@@ -898,7 +932,11 @@ def render_tab_content(tab_switch, stopped_interval):
                 build_quick_stats_panel(),
                 html.Div(
                     id="graphs-container",
-                    children=[build_top_panel(stopped_interval), build_chart_panel()],
+                    children=[
+                        build_batch_range_panel(stopped_interval, batch_range),
+                        build_top_panel(stopped_interval, batch_range),
+                        build_chart_panel(),
+                    ],
                 ),
             ],
         ),
@@ -923,6 +961,35 @@ def update_interval_state(tab_switch, cur_interval, disabled, cur_stage):
     if tab_switch == "tab1":
         return cur_interval
     return cur_stage
+
+
+# ======= Callbacks for the batch range =======
+@app.callback(
+    [Output("batch-range-slider", "max"), Output("batch-range-slider", "value")],
+    [Input("interval-component", "n_intervals")],
+    [
+        State("batch-range-slider", "max"),
+        State("batch-range-slider", "value"),
+        State("batch-range-slider", "drag_value"),
+    ],
+)
+def extend_batch_range(interval, cur_max, value, drag_value):
+    recorded = min(interval, max_length)
+    dragging = drag_value is not None and drag_value != value
+    if value[1] >= cur_max and not dragging:
+        # The range ends at the latest batch, so keep it there
+        return recorded, [value[0], recorded]
+    return recorded, dash.no_update
+
+
+@app.callback(
+    [Output("batch-range-store", "data"), Output("batch-range-text", "children")],
+    [Input("batch-range-slider", "value"), Input("batch-range-slider", "max")],
+)
+def update_batch_range(value, recorded):
+    first, last = value
+    text = "Showing batches {} to {} of {} recorded".format(first, last, recorded)
+    return [first, None if last >= recorded else last], text
 
 
 # Callbacks for stopping interval update
@@ -1117,12 +1184,12 @@ def show_current_specs(n_clicks, dd_select, store_data):
 
 # decorator for list of output
 def create_callback(param):
-    def callback(interval, stored_data):
+    def callback(interval, batch_range, stored_data):
         count, ooc_n, ooc_g_value, indicator = update_count(
-            interval, param, stored_data
+            interval, batch_range, param, stored_data
         )
-        spark_line_data = update_sparkline(interval, param)
-        return count, spark_line_data, ooc_n, ooc_g_value, indicator
+        sparkline = generate_sparkline(interval, batch_range, param)
+        return count, sparkline, ooc_n, ooc_g_value, indicator
 
     return callback
 
@@ -1132,12 +1199,15 @@ for param in params[1:]:
     app.callback(
         output=[
             Output(param + suffix_count, "children"),
-            Output(param + suffix_sparkline_graph, "extendData"),
+            Output(param + suffix_sparkline_graph, "figure"),
             Output(param + suffix_ooc_n, "children"),
             Output(param + suffix_ooc_g, "value"),
             Output(param + suffix_indicator, "color"),
         ],
-        inputs=[Input("interval-component", "n_intervals")],
+        inputs=[
+            Input("interval-component", "n_intervals"),
+            Input("batch-range-store", "data"),
+        ],
         state=[State("value-setter-store", "data")],
     )(update_param_row_function)
 
@@ -1147,6 +1217,7 @@ for param in params[1:]:
     output=Output("control-chart-live", "figure"),
     inputs=[
         Input("interval-component", "n_intervals"),
+        Input("batch-range-store", "data"),
         Input(params[1] + suffix_button_id, "n_clicks"),
         Input(params[2] + suffix_button_id, "n_clicks"),
         Input(params[3] + suffix_button_id, "n_clicks"),
@@ -1157,12 +1228,14 @@ for param in params[1:]:
     ],
     state=[State("value-setter-store", "data"), State("control-chart-live", "figure")],
 )
-def update_control_chart(interval, n1, n2, n3, n4, n5, n6, n7, data, cur_fig):
+def update_control_chart(
+    interval, batch_range, n1, n2, n3, n4, n5, n6, n7, data, cur_fig
+):
     # Find which one has been triggered
     ctx = dash.callback_context
 
     if not ctx.triggered:
-        return generate_graph(interval, data, params[1])
+        return generate_graph(interval, batch_range, data, params[1])
 
     if ctx.triggered:
         # Get most recently triggered id and prop_type
@@ -1174,23 +1247,27 @@ def update_control_chart(interval, n1, n2, n3, n4, n5, n6, n7, data, cur_fig):
             curr_id = cur_fig["data"][0]["name"]
             prop_id = prop_id[:-7]
             if curr_id == prop_id:
-                return generate_graph(interval, data, curr_id)
+                return generate_graph(interval, batch_range, data, curr_id)
             else:
-                return generate_graph(interval, data, prop_id)
+                return generate_graph(interval, batch_range, data, prop_id)
 
-        if prop_type == "n_intervals" and cur_fig is not None:
+        if prop_type in ("n_intervals", "data") and cur_fig is not None:
             curr_id = cur_fig["data"][0]["name"]
-            return generate_graph(interval, data, curr_id)
+            return generate_graph(interval, batch_range, data, curr_id)
 
 
 # Update piechart
 @app.callback(
     output=Output("piechart", "figure"),
-    inputs=[Input("interval-component", "n_intervals")],
+    inputs=[
+        Input("interval-component", "n_intervals"),
+        Input("batch-range-store", "data"),
+    ],
     state=[State("value-setter-store", "data")],
 )
-def update_piechart(interval, stored_data):
-    if interval == 0:
+def update_piechart(interval, batch_range, stored_data):
+    first, last = select_batches(interval, batch_range)
+    if last < 1:
         return {
             "data": [],
             "layout": {
@@ -1200,15 +1277,11 @@ def update_piechart(interval, stored_data):
             },
         }
 
-    if interval >= max_length:
-        total_count = max_length - 1
-    else:
-        total_count = interval - 1
-
     values = []
     colors = []
     for param in params[1:]:
-        ooc_param = (stored_data[param]["ooc"][total_count] * 100) + 1
+        param_values = batch_values(param, first, last)
+        ooc_param = (ooc_fraction(param_values, stored_data[param]) * 100) + 1
         values.append(ooc_param)
         if ooc_param > 6:
             colors.append("#f45060")
