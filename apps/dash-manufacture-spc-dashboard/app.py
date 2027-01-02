@@ -966,19 +966,23 @@ def update_interval_state(tab_switch, cur_interval, disabled, cur_stage):
 
 
 # ======= Callbacks for the batch range =======
+# Also runs on release and on stop, to catch up on batches that arrived mid-drag
 @app.callback(
     [Output("batch-range-slider", "max"), Output("batch-range-slider", "value")],
-    [Input("interval-component", "n_intervals")],
+    [
+        Input("interval-component", "n_intervals"),
+        Input("interval-component", "disabled"),
+        Input("batch-range-slider", "value"),
+    ],
     [
         State("batch-range-slider", "max"),
-        State("batch-range-slider", "value"),
         State("batch-range-slider", "drag_value"),
     ],
 )
-def extend_batch_range(interval, cur_max, value, drag_value):
+def extend_batch_range(interval, disabled, value, cur_max, drag_value):
     if drag_value is not None and drag_value != value:
         # Mid-drag: moving the end now would make an untouched right handle look
-        # like a fixed end, so catch up on the next update
+        # like a fixed end
         return dash.no_update, dash.no_update
 
     recorded = min(interval, max_length)
@@ -989,13 +993,23 @@ def extend_batch_range(interval, cur_max, value, drag_value):
 
 
 @app.callback(
-    [Output("batch-range-store", "data"), Output("batch-range-text", "children")],
-    [Input("batch-range-slider", "value"), Input("batch-range-slider", "max")],
+    Output("batch-range-store", "data"),
+    [Input("batch-range-slider", "value")],
+    [State("batch-range-slider", "max")],
 )
-def update_batch_range(value, recorded):
+def update_batch_range(value, cur_max):
     first, last = value
-    text = "Showing batches {} to {} of {} recorded".format(first, last, recorded)
-    return [first, None if last >= recorded else last], text
+    return [first, None if last >= cur_max else last]
+
+
+@app.callback(
+    Output("batch-range-text", "children"),
+    [Input("interval-component", "n_intervals"), Input("batch-range-store", "data")],
+)
+def update_batch_range_text(interval, batch_range):
+    first, last = select_batches(interval, batch_range)
+    recorded = min(interval, max_length)
+    return "Showing batches {} to {} of {} recorded".format(first, last, recorded)
 
 
 # Callbacks for stopping interval update
