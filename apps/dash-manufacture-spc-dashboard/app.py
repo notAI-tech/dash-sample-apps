@@ -1136,35 +1136,33 @@ def show_current_specs(n_clicks, dd_select, store_data):
 # ======= keep slider, number inputs and stored batch range in sync =========
 # Runs in the browser: a slow server reply could overwrite a newer entry.
 # Typing in one box never rewrites the other, which may already be in use, so
-# the two numbers are accepted in either order.
+# the two numbers are accepted in either order. The boxes are not outputs, as
+# Dash re-renders outputs on every run and that discards half-typed text.
 app.clientside_callback(
     """
     function(slider, typedFirst, typedLast, current) {
-        const noUpdate = dash_clientside.no_update;
         const source = dash_clientside.callback_context.triggered
             .map(t => t.prop_id.split(".")[0])[0];
-        if (!["batch-range-first", "batch-range-last"].includes(source)) {
-            return [slider, slider, slider[0], slider[1]];
+        let first, last;
+        if (["batch-range-first", "batch-range-last"].includes(source)) {
+            // An empty or out-of-bounds box is not a number: restore its last value
+            const restore = other => current[0] === other ? current[1] : current[0];
+            first = Number.isInteger(typedFirst) ? typedFirst : restore(typedLast);
+            last = Number.isInteger(typedLast) ? typedLast : restore(typedFirst);
+        } else {
+            [first, last] = slider;
         }
-        // An empty or out-of-bounds box is not a number: restore its last value
-        const restore = other => current[0] === other ? current[1] : current[0];
-        const first = Number.isInteger(typedFirst) ? typedFirst : restore(typedLast);
-        const last = Number.isInteger(typedLast) ? typedLast : restore(typedFirst);
+        if (first !== typedFirst) {
+            dash_clientside.set_props("batch-range-first", {value: first});
+        }
+        if (last !== typedLast) {
+            dash_clientside.set_props("batch-range-last", {value: last});
+        }
         const range = [Math.min(first, last), Math.max(first, last)];
-        return [
-            range,
-            range,
-            first === typedFirst ? noUpdate : first,
-            last === typedLast ? noUpdate : last,
-        ];
+        return [range, range];
     }
     """,
-    [
-        Output("batch-range", "data"),
-        Output("batch-range-slider", "value"),
-        Output("batch-range-first", "value"),
-        Output("batch-range-last", "value"),
-    ],
+    [Output("batch-range", "data"), Output("batch-range-slider", "value")],
     [
         Input("batch-range-slider", "value"),
         Input("batch-range-first", "value"),
