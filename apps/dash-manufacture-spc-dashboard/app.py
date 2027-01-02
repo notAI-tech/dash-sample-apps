@@ -1142,17 +1142,23 @@ app.clientside_callback(
     function(slider, typedFirst, typedLast, current) {
         const source = dash_clientside.callback_context.triggered
             .map(t => t.prop_id.split(".")[0])[0];
-        let [first, last] = current;
+        let first = Number.isInteger(typedFirst) ? typedFirst : current[0];
+        let last = Number.isInteger(typedLast) ? typedLast : current[1];
         if (source === "batch-range-slider") {
             [first, last] = slider;
-        } else if (source === "batch-range-first" && Number.isInteger(typedFirst)) {
-            first = typedFirst;
+        } else if (source === "batch-range-first") {
             last = Math.max(first, last);
-        } else if (source === "batch-range-last" && Number.isInteger(typedLast)) {
-            last = typedLast;
+        } else if (source === "batch-range-last") {
             first = Math.min(first, last);
         }
-        return [[first, last], [first, last], first, last];
+        // Leave a box alone unless its value changes: it may be being typed in
+        const noUpdate = dash_clientside.no_update;
+        return [
+            [first, last],
+            [first, last],
+            first === typedFirst ? noUpdate : first,
+            last === typedLast ? noUpdate : last,
+        ];
     }
     """,
     [
