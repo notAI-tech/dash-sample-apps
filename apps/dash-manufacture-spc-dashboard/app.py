@@ -282,7 +282,7 @@ def generate_modal():
 
                         Click on buttons in `Parameter` column to visualize details of measurement trendlines on the bottom panel.
 
-                        Drag the `Batch Range` handles to limit the charts and OOC percentages to those batches. Control limits stay at their historical values.
+                        Drag the `Batch Range` handles or type batch numbers to limit the charts and OOC percentages to those batches. Control limits stay at their historical values.
 
                         The sparkline on top panel and control chart on bottom panel show Shewhart process monitor using mock data.
                         The trend is updated every other second to simulate real-time measurements. Data falling outside of six-sigma control limit are signals indicating 'Out of Control(OOC)', and will
@@ -346,26 +346,48 @@ def generate_section_banner(title):
     return html.Div(className="section-banner", children=title)
 
 
-def build_batch_range_panel():
+def build_batch_input(id, label, value):
+    return html.Label(
+        [
+            label,
+            dcc.Input(
+                id=id,
+                type="number",
+                min=1,
+                max=max_length,
+                step=1,
+                value=value,
+                debounce=True,
+            ),
+        ]
+    )
+
+
+def build_batch_range_panel(batch_range):
+    first, last = batch_range
     return html.Div(
         id="batch-range-panel",
         children=[
             generate_section_banner("Batch Range"),
-            html.Div(id="batch-range-status"),
+            html.Div(
+                id="batch-range-controls",
+                children=[
+                    build_batch_input("batch-range-first", "From", first),
+                    build_batch_input("batch-range-last", "To", last),
+                    html.Div(id="batch-range-status"),
+                ],
+            ),
             dcc.RangeSlider(
-                id="batch-range",
+                id="batch-range-slider",
                 min=1,
                 max=max_length,
                 step=1,
-                value=[1, max_length],
+                value=batch_range,
                 marks={
                     batch: str(batch)
                     for batch in [1, *range(100, max_length - 25, 100), max_length]
                 },
-                tooltip={"placement": "top"},
-                # Keep the selection when switching tabs
-                persistence=True,
-                persistence_type="memory",
+                tooltip={"placement": "bottom"},
             ),
         ],
     )
@@ -491,6 +513,7 @@ def generate_metric_row_helper(index):
                     "editable": False,
                     "displayModeBar": False,
                 },
+                figure=generate_sparkline(0, [1, max_length], item),
             ),
         },
         {"id": ooc_percentage_id, "children": "0.00%"},
@@ -831,7 +854,7 @@ def update_count(interval, batch_range, col, data):
     values = state_dict[col]["data"][batches_in_range(interval, batch_range)]
     if values.empty:
         # Nothing measured yet, so neither a percentage nor a pass/fail
-        return "0", "N/A", 0.00001, "#95969A"
+        return "0", "N/A", 0, "#95969A"
 
     ooc_percentage_f = ooc_percentage(values, data[col])
     ooc_percentage_str = "%.2f" % ooc_percentage_f + "%"
@@ -870,6 +893,7 @@ app.layout = html.Div(
         ),
         dcc.Store(id="value-setter-store", data=init_value_setter_store()),
         dcc.Store(id="n-interval-stage", data=50),
+        dcc.Store(id="batch-range", data=[1, max_length]),
         generate_modal(),
     ],
 )
@@ -878,9 +902,9 @@ app.layout = html.Div(
 @app.callback(
     [Output("app-content", "children"), Output("interval-component", "n_intervals")],
     [Input("app-tabs", "value")],
-    [State("n-interval-stage", "data")],
+    [State("n-interval-stage", "data"), State("batch-range", "data")],
 )
-def render_tab_content(tab_switch, stopped_interval):
+def render_tab_content(tab_switch, stopped_interval, batch_range):
     if tab_switch == "tab1":
         return build_tab_1(), stopped_interval
     return (
@@ -891,7 +915,7 @@ def render_tab_content(tab_switch, stopped_interval):
                 html.Div(
                     id="graphs-container",
                     children=[
-                        build_batch_range_panel(),
+                        build_batch_range_panel(batch_range),
                         build_top_panel(),
                         build_chart_panel(),
                     ],
@@ -1109,10 +1133,39 @@ def show_current_specs(n_clicks, dd_select, store_data):
         )
 
 
+# ======= keep slider, number inputs and stored batch range in sync =========
+@app.callback(
+    [
+        Output("batch-range", "data"),
+        Output("batch-range-slider", "value"),
+        Output("batch-range-first", "value"),
+        Output("batch-range-last", "value"),
+    ],
+    [
+        Input("batch-range-slider", "value"),
+        Input("batch-range-first", "value"),
+        Input("batch-range-last", "value"),
+    ],
+    [State("batch-range", "data")],
+)
+def update_batch_range(slider, typed_first, typed_last, current):
+    first, last = current
+    source = dash.callback_context.triggered[0]["prop_id"].split(".")[0]
+    # An empty or out-of-bounds input arrives as None and restores the current
+    # range. A bound typed past the other one moves both to that batch.
+    if source == "batch-range-slider":
+        first, last = slider
+    elif source == "batch-range-first" and typed_first is not None:
+        first, last = typed_first, max(typed_first, last)
+    elif source == "batch-range-last" and typed_last is not None:
+        first, last = min(first, typed_last), typed_last
+    return [first, last], [first, last], first, last
+
+
 # ======= describe which batches are shown =========
 @app.callback(
     Output("batch-range-status", "children"),
-    [Input("interval-component", "n_intervals"), Input("batch-range", "value")],
+    [Input("interval-component", "n_intervals"), Input("batch-range", "data")],
 )
 def update_batch_range_status(interval, batch_range):
     first, last = batch_range
@@ -1147,7 +1200,7 @@ for param in params[1:]:
         ],
         inputs=[
             Input("interval-component", "n_intervals"),
-            Input("batch-range", "value"),
+            Input("batch-range", "data"),
         ],
         state=[State("value-setter-store", "data")],
     )(update_param_row_function)
@@ -1158,7 +1211,7 @@ for param in params[1:]:
     output=Output("control-chart-live", "figure"),
     inputs=[
         Input("interval-component", "n_intervals"),
-        Input("batch-range", "value"),
+        Input("batch-range", "data"),
         Input(params[1] + suffix_button_id, "n_clicks"),
         Input(params[2] + suffix_button_id, "n_clicks"),
         Input(params[3] + suffix_button_id, "n_clicks"),
@@ -1192,7 +1245,7 @@ def update_control_chart(
             else:
                 return generate_graph(interval, batch_range, data, prop_id)
 
-        if prop_type in ("n_intervals", "value") and cur_fig is not None:
+        if prop_type in ("n_intervals", "data") and cur_fig is not None:
             curr_id = cur_fig["data"][0]["name"]
             return generate_graph(interval, batch_range, data, curr_id)
 
@@ -1202,7 +1255,7 @@ def update_control_chart(
     output=Output("piechart", "figure"),
     inputs=[
         Input("interval-component", "n_intervals"),
-        Input("batch-range", "value"),
+        Input("batch-range", "data"),
     ],
     state=[State("value-setter-store", "data")],
 )

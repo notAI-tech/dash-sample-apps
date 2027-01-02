@@ -57,7 +57,7 @@ Click on **Learn more** button to learn more about how this app works.
 
 Click on buttons in `Parameter` column to visualize details of trendline on the bottom panel.
 
-Drag the `Batch Range` handles to limit the charts and out-of-control percentages to those batches. Only batches measured so far are shown, and control limits stay at their historical values.
+Drag the `Batch Range` handles or type batch numbers to limit the charts and out-of-control percentages to those batches. Only batches measured so far are shown, and control limits stay at their historical values.
 
 Click `Start` button, trends are updated every two seconds to simulate real-time measurements. The Sparkline on top panel and Control chart on bottom panel show Shewhart process control using mock data. Data falling outside of control limit are signals indicating 'Out of Control(OOC)', and will 
 trigger alerts instantly for a detailed checkup. 
