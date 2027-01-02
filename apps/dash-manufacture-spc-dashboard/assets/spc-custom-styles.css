@@ -187,6 +187,53 @@ body {
   /*width: 100%;*/
 }
 
+#batch-range-panel {
+  border-bottom: #1E2130 solid 0.8rem;
+  padding-bottom: 1rem;
+}
+
+#batch-range-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 2rem;
+  padding: 1rem 2rem;
+  font-size: 1.3rem;
+}
+
+/* Own line, so a longer message never moves the slider */
+#batch-range-status {
+  flex-basis: 100%;
+}
+
+#batch-range-controls label {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  font-size: inherit;
+}
+
+#batch-range-controls input {
+  width: 8rem;
+  height: 3rem;
+  margin: 0 0 0 1rem;
+  background-color: #242633;
+  border: 1px solid darkgray;
+  color: white;
+}
+
+#batch-range-slider .rc-slider-track {
+  background-color: #91dfd2;
+}
+
+#batch-range-slider .rc-slider-handle {
+  border-color: #91dfd2;
+}
+
+#batch-range-slider .rc-slider-mark-text {
+  color: darkgray;
+}
+
 #metric_header > div {
   font-weight: bold;
   font-size: 1.35rem;
